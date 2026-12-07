@@ -39,3 +39,6 @@
 .rating-trend-section h3{font-size:15px;margin:0 0 8px}
 
 [hidden]{display:none!important}.app-status{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}.app-status button{font-size:12px}.main-navigation{position:sticky;top:0;z-index:12;padding:7px 0;background:var(--theme-bg,#f3f3f5)}.main-navigation button{min-height:44px}#groupSettingsPage>.card{margin:14px 0}
+
+/* Keep sign controls below the field so narrow player columns still fit. */
+.sheet button.sign-toggle{display:block;width:100%;min-width:0;min-height:44px;padding:4px;margin:4px 0 0;font-size:18px;line-height:1;touch-action:manipulation}

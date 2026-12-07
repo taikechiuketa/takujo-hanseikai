@@ -35,4 +35,31 @@ test('選択を取り消して閉じた後は、前回のチェックを持ち�
  const a=await mainApp();a.el('newSet').click();const cb=a.el('masterList').querySelector('[data-master-check]');cb.checked=true;cb.dispatchEvent(new a.w.Event('change',{bubbles:true}));
  a.el('closeMaster').click();a.el('addPlayer').click();assert.equal(a.el('masterList').querySelectorAll('[data-master-check]:checked').length,0);assert(a.el('applyMaster').disabled);a.dom.window.close();
 });
+test('数字キーボードの符号キーなしで点数を反転し、自動計算・保存・フォーカスを維持する',async()=>{
+ const d=fixture();d.current=structuredClone(set);d.current.rounds[0].autoTarget='c';d.current.rounds[0].autoIds=['c'];
+ const a=await mainApp({data:d});const input=a.el('sheet').querySelector('input[data-player="a"]');
+ const button=input.closest('td').querySelector('[data-toggle-sign]');
+ assert.equal(input.inputMode,'numeric');input.focus();button.click();
+ assert.equal(input.value,'-10');assert.equal(a.w.document.activeElement,input);
+ assert.equal(a.data().current.rounds[0].scores.a,'-10');assert.equal(a.data().current.rounds[0].scores.c,'10');
+ assert(input.classList.contains('negative'));button.click();assert.equal(input.value,'10');
+ assert.equal(a.data().current.rounds[0].scores.c,'-10');a.dom.window.close();
+});
+test('チップの正負ボタンで精算額と警告を更新し、保存後も負数を維持する',async()=>{
+ const d=fixture();d.current=structuredClone(set);d.current.players[0].chips=5;
+ const a=await mainApp({data:d});const input=a.el('settle').querySelector('[data-chip="a"]');
+ input.closest('td').querySelector('[data-toggle-sign]').click();
+ assert.equal(input.value,'-5');assert.equal(a.data().current.players[0].chips,'-5');assert(input.classList.contains('negative-chip'));
+ assert.equal(a.el('settle').querySelector('[data-settlement-amounts]').cells[1].textContent,'+500pt');
+ assert.match(a.el('chipWarning').textContent,/-5/);a.el('saveSet').click();assert.equal(a.data().history[0].players[0].chips,'-5');a.dom.window.close();
+});
+test('履歴編集でも符号を切り替えられ、空欄の符号ボタンは0を保存しない',async()=>{
+ const a=await mainApp({cloud:true});a.el('tabHistory').click();a.w.document.querySelector('[data-edit-history]').click();
+ const draft=()=>JSON.parse(a.w.localStorage.getItem('hansei-history-edit:'+a.scope)).set;
+ const input=a.el('sheet').querySelector('input[data-player="a"]');input.closest('td').querySelector('[data-toggle-sign]').click();
+ assert.equal(draft().rounds[0].scores.a,'-10');
+ input.value='';input.dispatchEvent(new a.w.Event('input',{bubbles:true}));
+ input.closest('td').querySelector('[data-toggle-sign]').click();assert.equal(input.value,'');assert.equal(draft().rounds[0].scores.a,'');
+ a.dom.window.close();
+});
 (async()=>{for(const [n,f]of tests){try{await f();console.log('PASS '+n)}catch(e){console.error('FAIL '+n);console.error(e);process.exitCode=1;}}})();
