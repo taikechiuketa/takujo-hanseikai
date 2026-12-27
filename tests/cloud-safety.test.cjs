@@ -13,6 +13,8 @@ async function cloudApp({noUser=false,failCopy=false,failDraft=false,conflict=fa
  if(table==='set_shares')return {data:[],error:null};throw Error('unknown table')}
  return chain;}
  a.w.supabase={createClient(url){assert.equal(url,'https://aexmoblpehhcqptvagxh.supabase.co');return {auth:{getUser:async()=>({data:{user:noUser?null:{id:user}},error:null}),onAuthStateChange(){},signOut:async args=>{a.signout=args;return {error:null}}},from:query,rpc:async(name,payload)=>{writes.push({rpc:name,payload:structuredClone(payload)});attempts++;if(loseResponse&&attempts===1)throw Error('response lost');if(offline.on)return {error:{message:'TypeError: Failed to fetch',code:''},data:null,status:0};if(conflict)return {error:{code:'40001'},data:null};revision=payload.request_id;return {data:revision,error:null};}}}};
+ // jsdom reports a hidden page by default; the app never resends while hidden.
+ a.visible=value=>Object.defineProperty(a.w.document,'hidden',{value:!value,configurable:true});a.visible(true);
  if(failCopy)a.w.HanseiRecovery.checkpoint=async()=>{throw Error('quota')};
  a.w.document.getElementById('cloudSave').disabled=false;
  a.sheet=()=>a.w.openCloudSheet(group);a.writes=writes;a.queries=queries;
@@ -36,7 +38,8 @@ test('電波がないと未送信と案内し、つながったら同じリク�
  s.storage.setItem('current',JSON.stringify({...fixture().current,rate:200}));await s.save();
  assert.match(a.el('cloudStatus').textContent,/未送信/);assert.equal(s.hasPending(),true);
  s.storage.setItem('current',JSON.stringify({...fixture().current,rate:300}));assert.match(a.el('cloudStatus').textContent,/未送信/);
- offline.on=false;a.w.dispatchEvent(new a.w.Event('online'));for(let i=0;i<20;i++)await tick();
+ offline.on=false;a.visible(false);a.w.dispatchEvent(new a.w.Event('online'));for(let i=0;i<5;i++)await tick();assert.equal(a.writes.filter(x=>x.rpc).length,1);a.visible(true);
+ a.w.dispatchEvent(new a.w.Event('online'));for(let i=0;i<20;i++)await tick();
  const writes=a.writes.filter(x=>x.rpc);assert.equal(writes.length,2);assert.equal(writes[0].payload.request_id,writes[1].payload.request_id);
  assert.equal(writes[1].payload.draft.rate,200);assert.equal(s.hasPending(),false);assert.equal(s.hasUnsaved(),true);a.dom.window.close();
 });
