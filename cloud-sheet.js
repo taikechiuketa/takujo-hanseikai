@@ -303,7 +303,7 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
         } finally { button.disabled = false; }
       };
 
-      let latestWanted = false, probing = false, retryAt = 0, retryDelay = 10000;
+      let latestWanted = false, probing = false, retryDelay = 10000, retryTimer;
       const send = async automatic => {
         if (button.disabled) return;
         // Saving again while an earlier request is unconfirmed: confirm that one, then save the newer input too.
@@ -390,25 +390,32 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
       function waitForConnection(automatic) {
         resendWanted = true;
         retryDelay = automatic ? Math.min(retryDelay * 2, 300000) : 10000;
-        retryAt = Date.now() + retryDelay;
         status.textContent = offlineMessage;
         showSetStatus(offlineMessage);
         if (!automatic) keys.notify(offlineMessage);
+        scheduleResend();
+      }
+      // The timer exists only while something the user saved is still waiting.
+      function scheduleResend() {
+        clearTimeout(retryTimer);
+        if (resendWanted && !signedOut && !allowLeaveAfterLogout) retryTimer = setTimeout(resend, retryDelay);
       }
       // Resend only what the user already asked to save. Probe first: sending makes recovery copies.
       const resend = async () => {
         const blocked = () => !resendWanted || !pending || signedOut || allowLeaveAfterLogout || button.disabled || document.hidden;
-        if (probing || blocked()) return;
+        if (probing) return;
+        if (blocked()) { scheduleResend(); return; }
         probing = true;
+        let reachable = false;
         try {
           const { error } = await db.from('groups').select('sheet_revision').eq('id', groupId).maybeSingle();
-          if (error) return;
-        } catch { return; } finally { probing = false; }
-        if (!blocked()) await send(true);
+          reachable = !error;
+        } catch {} finally { probing = false; }
+        if (reachable && !blocked()) await send(true);
+        else scheduleResend();
       };
       window.addEventListener('online', resend);
       document.addEventListener('visibilitychange', resend);
-      setInterval(() => { if (Date.now() >= retryAt) resend(); }, 5000);
       this.save = button.onclick = () => send(false);
     },
   };
