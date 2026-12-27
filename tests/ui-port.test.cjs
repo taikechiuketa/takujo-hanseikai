@@ -62,4 +62,20 @@ test('履歴編集でも符号を切り替えられ、空欄の符号ボタン�
  input.closest('td').querySelector('[data-toggle-sign]').click();assert.equal(input.value,'');assert.equal(draft().rounds[0].scores.a,'');
  a.dom.window.close();
 });
+test('月間・年間ランキングを切り替え、名前からその期間の個人成績を開く',async()=>{
+ const d=fixture();d.history.push({...structuredClone(set),archiveId:'older',date:'2025/03/02',rounds:[{id:'r',mode:'normal',scores:{a:-30,b:10,c:20}}]});
+ const a=await mainApp({data:d});a.el('tabStats').click();a.el('showMonthly').click();
+ assert(a.el('totalsPanel').hidden);assert(a.el('exportPublicStats').hidden);assert.equal(a.el('monthlyPeriod').value,'2026-11');
+ assert.equal(a.el('monthlyResults').querySelector('b').textContent,'+10 pt');
+ a.el('monthlyPrevious').click();assert.equal(a.el('monthlyPeriod').value,'2025-03');assert(a.el('monthlyPrevious').disabled);
+ a.el('showYearly').click();assert.equal(a.el('yearlyPeriod').value,'2026');a.el('yearlyPrevious').click();
+ a.el('yearlyResults').querySelector('[data-ranking-player]').click();
+ assert.match(a.el('playerStatsPeriod').textContent,/^2025年/);assert.match(a.el('playerStatsResults').textContent,/\+20 pt/);
+ a.dom.window.close();
+});
+test('レーティング表から開く個人成績は、通算の期間に関係なく全期間',async()=>{
+ const a=await mainApp();a.el('tabStats').click();a.el('statsPeriod').value='range';a.el('statsFrom').value='2020-01-01';a.el('statsTo').value='2020-01-02';a.el('statsPeriod').onchange();
+ a.el('showRating').click();a.el('ratingTable').querySelector('[data-rating-player]').click();
+ assert.match(a.el('playerStatsPeriod').textContent,/^全期間/);a.dom.window.close();
+});
 (async()=>{for(const [n,f]of tests){try{await f();console.log('PASS '+n)}catch(e){console.error('FAIL '+n);console.error(e);process.exitCode=1;}}})();

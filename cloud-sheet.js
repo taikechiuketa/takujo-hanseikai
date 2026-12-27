@@ -16,8 +16,10 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
   const isOwner=group.owner_id===auth.user.id;
   if(settingsOnly&&!isOwner)throw new Error('卓の設定は管理者だけが変更できます。マイグループの「対局を入力」から開いてください。');
   let releaseEditorLock;
+  let signedOut=false;
   db.auth.onAuthStateChange?.((event,session)=>{
     if(event!=='SIGNED_OUT'&&(!session?.user||session.user.id===auth.user.id))return;
+    signedOut=true;
     releaseEditorLock?.();
     setTimeout(()=>{for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();const app=document.getElementById('sheetApp');if(app)app.hidden=true;const status=document.getElementById('cloudStatus');if(status){status.hidden=false;status.textContent='ログアウトしました。入力はこの端末に保護されています。';}const link=document.createElement('a');link.href='./account.html';link.textContent='ログイン画面へ';status?.after(link);},0);
   });
@@ -135,7 +137,7 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
   if(!readOnly&&navigator.locks){
     await new Promise((resolve,reject)=>{
       navigator.locks.request('hansei-recording:'+scope,{ifAvailable:true},async lock=>{
-        if(!lock){reject(Error('同じ卓の記録画面が別タブで開いています。先に閉じてください。'));return;}
+        if(!lock){reject(Error('同じ卓の記録画面が別のタブかアプリで開いています。先にそちらを閉じてから、この画面を再読み込みしてください。'));return;}
         resolve();await new Promise(release=>{releaseEditorLock=release;});
       }).catch(reject);
     });
@@ -206,6 +208,9 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
       showSetStatus(conflict ? '保存できません。画面上部を確認してください。'
         : pending ? '保存結果を確認できていません。' : snapshot() === lastSaved ? 'DB保存済み' : '未保存の変更があります。');
       const button = el('cloudSave');
+      // No usable answer reached us. The server ignores a repeated request_id, so sending again is safe.
+      const offlineMessage = '電波が届かないため未送信です。入力は続けられます。つながったら自動で送信します。';
+      let resendWanted = false;
       function keepDraft() {
         try {
           if (!pending && snapshot() === lastSaved) localStorage.removeItem(recoveryKey);
@@ -217,6 +222,7 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
       changed = () => {
         if (conflict) return;
         const retained = keepDraft();
+        if (retained && resendWanted) { status.textContent = offlineMessage; showSetStatus(offlineMessage); return; }
         status.textContent = retained ? '未保存の変更があります。' : '未保存です。この端末に下書きを残せませんでした。';
         if (!button.disabled || !pending) {
           showSetStatus(pending ? '保存結果を確認できていません。'
@@ -297,8 +303,12 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
         } finally { button.disabled = false; }
       };
 
-      this.save = button.onclick = async () => {
+      let latestWanted = false, probing = false, retryAt = 0, retryDelay = 10000;
+      const send = async automatic => {
         if (button.disabled) return;
+        // Saving again while an earlier request is unconfirmed: confirm that one, then save the newer input too.
+        if (!automatic && pending && snapshot() !== pending.snapshot) latestWanted = true;
+        resendWanted = false;
         if (!pending) {
           const draft = JSON.parse(storage.getItem(keys.current));
           const sets = JSON.parse(storage.getItem(keys.history)) || [];
@@ -322,22 +332,26 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
         button.hidden = true;
         status.textContent = '保存中…';
         showSetStatus(status.textContent);
+        let sent = false;
         try {
           await protect('db-before-save',{entries:JSON.parse(lastSaved),revision});
           await protect('before-save',{entries:[...storageData],revision,pending});
+          sent = true;
           const { data, error: saveError } = await db.rpc('save_sheet_workspace', pending.payload);
           if (saveError) {
             if (saveError.code === '40001') {
               pending = undefined;
+              latestWanted = false;
               keepDraft();
               status.textContent = '別の画面から更新されています。入力内容をJSONで退避し、再読み込みしてください。';
               showSetStatus(status.textContent);
               keys.notify(status.textContent);
               return;
             }
-            if (saveError.code !== 'FETCH_ERROR' && saveError.code) pending = undefined;
+            if (saveError.code !== 'FETCH_ERROR' && saveError.code) { pending = undefined; latestWanted = false; }
             keepDraft();
             button.hidden = false;
+            if (!saveError.code || saveError.code === 'FETCH_ERROR') { waitForConnection(automatic); return; }
             status.textContent = saveError.code==='42501' ? '入力権限がないか、管理者だけが変更できる公開設定・非公開プレイヤーの情報が含まれています。管理者に確認してください。入力は端末に保持しています。' : '保存できませんでした。入力を確認して再試行してください。';
             showSetStatus(status.textContent);
             keys.notify(status.textContent);
@@ -352,6 +366,10 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
           lastSaved = pending.snapshot;
           pending = undefined;
           keepDraft();
+          if (latestWanted) {
+            latestWanted = false;
+            if (snapshot() !== lastSaved) { button.disabled = false; return await send(automatic); }
+          }
           button.hidden = snapshot() === lastSaved;
           status.textContent = button.hidden ? 'DBに保存しました。' : '先ほどの保存は完了しました。残りの変更を保存してください。';
           showSetStatus(button.hidden ? 'DB保存済み' : '未保存の変更があります。');
@@ -360,11 +378,38 @@ async function openCloudSheet(groupId, settingsOnly = false, readOnly = false) {
           return true;
         } catch {
           button.hidden = false;
-          status.textContent = '保存結果を確認できませんでした。再試行してください。';
-          showSetStatus(status.textContent);
-          keys.notify(status.textContent);
+          if (!sent) {
+            status.textContent = '入力をこの端末に保護できないため送信を止めました。バックアップしてください。';
+            showSetStatus(status.textContent);
+            keys.notify(status.textContent);
+            return;
+          }
+          waitForConnection(automatic);
         } finally { button.disabled = false; }
       };
+      function waitForConnection(automatic) {
+        resendWanted = true;
+        retryDelay = automatic ? Math.min(retryDelay * 2, 300000) : 10000;
+        retryAt = Date.now() + retryDelay;
+        status.textContent = offlineMessage;
+        showSetStatus(offlineMessage);
+        if (!automatic) keys.notify(offlineMessage);
+      }
+      // Resend only what the user already asked to save. Probe first: sending makes recovery copies.
+      const resend = async () => {
+        const blocked = () => !resendWanted || !pending || signedOut || allowLeaveAfterLogout || button.disabled || document.hidden;
+        if (probing || blocked()) return;
+        probing = true;
+        try {
+          const { error } = await db.from('groups').select('sheet_revision').eq('id', groupId).maybeSingle();
+          if (error) return;
+        } catch { return; } finally { probing = false; }
+        if (!blocked()) await send(true);
+      };
+      window.addEventListener('online', resend);
+      document.addEventListener('visibilitychange', resend);
+      setInterval(() => { if (Date.now() >= retryAt) resend(); }, 5000);
+      this.save = button.onclick = () => send(false);
     },
   };
 }

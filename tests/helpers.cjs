@@ -24,7 +24,7 @@ async function mainApp({data=fixture(),cloud=false,readOnly=false}={}){
  const fake={scope:user+':'+group,storage,conflict:false,isShared:()=>false,displayAppearance(){},protect:(kind,d)=>w.HanseiRecovery.checkpoint(user+':'+group,kind,d),hasUnsavedPlayers:()=>false,hasUnsaved:()=>false,hasPending:()=>false,
   connect(keys){a.keys=keys;w.document.getElementById('cloudControls').hidden=false;},save(){a.saved.push(Object.fromEntries([...map].map(([k,v])=>[k,JSON.parse(v)])));},async savePlayers(){a.savedPlayers++;return '';},async logout(){a.loggedOut=true;},shareSet:async()=> 'https://example.test/share.html#token'};
  w.initTemplateGroups=()=>prefix;w.openCloudSheet=async()=>fake;
- a.evaluate('group-recovery.js');a.evaluate('set-analysis.js');a.evaluate('ranking-charts.js');
+ a.evaluate('group-recovery.js');a.evaluate('set-analysis.js');a.evaluate('ranking-charts.js');a.evaluate('period-ranking.js');
  for(const m of a.html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],a.dom.getInternalVMContext());
  w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
  for(let i=0;i<100&&a.el('sheetApp').hidden;i++)await tick();

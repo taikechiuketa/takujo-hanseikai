@@ -44,3 +44,30 @@
 .sheet .signed-input{display:flex;align-items:center;gap:2px;width:100%;min-width:0}
 .sheet .signed-input>input{flex:1 1 0;min-width:0;width:0}
 .sheet button.sign-toggle{order:-1;flex:0 0 20px;width:20px;min-width:0;min-height:28px;padding:0;margin:0;border-radius:4px;font-size:14px;line-height:1;touch-action:manipulation}
+
+/* Monthly and yearly best 3 / worst 3 */
+.stats-tabs{gap:4px}
+.stats-tabs button{flex:1 1 0;min-width:0;font-size:12px;line-height:1.3;word-break:keep-all;padding:6px 1px;min-height:44px}
+@media(max-width:360px){.stats-tabs button{font-size:10.5px}}
+.period-ranking-picker{display:flex;gap:6px;align-items:center}
+.period-ranking-picker button{min-width:44px;min-height:44px;font-size:20px;line-height:1;padding:0}
+.period-ranking-picker button:disabled{opacity:.4;cursor:default}
+.period-ranking-picker select{flex:1 1 0;min-width:0;min-height:44px}
+.period-ranking-card{border-top:1px solid var(--theme-border,#e4e4e7);padding:14px 0 10px}
+.period-ranking-card h3{font-size:15px;margin:0 0 6px}
+.period-ranking-card .hint{margin:0 0 8px}
+.period-ranking-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.period-ranking-side{border:1px solid var(--theme-border,#e4e4e7);border-top:3px solid var(--accent,#c60027);background:var(--theme-surface,#fff);border-radius:10px;padding:8px}
+.period-ranking-side.worst{border-top-color:var(--theme-border,#e4e4e7);background:var(--theme-muted,#f3f3f5)}
+.period-ranking-side h4{font-size:12px;margin:0 0 4px}
+.period-ranking-side ol{list-style:none;margin:0;padding:0}
+.period-ranking-side li{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:5px;align-items:center;padding:4px 0}
+.period-ranking-side li>b{grid-column:2;font-size:15px;font-variant-numeric:tabular-nums}
+.period-ranking-side li>b.negative{color:#b23b36}
+.period-ranking-side li>small{grid-column:2}
+.period-ranking-side li button{background:none;color:inherit;padding:4px 0;min-height:32px;text-align:left;font-size:14px;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}
+.period-ranking-place{width:20px;height:20px;border-radius:50%;background:#e4e4e7;color:#171b21;font-size:12px;font-weight:700;display:grid;place-items:center}
+.period-ranking-side:not(.worst) .place-1{background:#f2c94c}
+
+/* While typing scores, use the space above the keyboard for the table (score-keyboard.js). */
+.score-keyboard .main-navigation{position:static}
