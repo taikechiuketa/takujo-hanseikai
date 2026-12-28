@@ -80,7 +80,7 @@ test('レーティング表から開く個人成績は、通算の期間に関�
 });
 test('履歴を年・月でまとめ、共有のあとも開いた年・月・セットだけを維持する',async()=>{
  const d=fixture();for(const [id,date] of [['m2','2026/10/02'],['m3','2025/03/02'],['m4','2025/02/02']])d.history.push({...structuredClone(set),archiveId:id,date});
- const a=await mainApp({data:d});const list=a.el('historyList'),open=()=>[...list.querySelectorAll('details[data-history-key][open]')].map(x=>x.dataset.historyKey);
+ const a=await mainApp({data:d,cloud:true});const list=a.el('historyList'),open=()=>[...list.querySelectorAll('details[data-history-key][open]')].map(x=>x.dataset.historyKey);
  a.el('tabHistory').click();assert.deepEqual(open(),['year:2026','month:2026-11']);
  list.querySelector('[data-history-key="month:2026-10"]>summary').click();list.querySelector('[data-history-key="set:m2"]>summary').click();
  a.w.confirm=()=>true;a.w.prompt=()=>null;const wanted=['year:2026','month:2026-11','month:2026-10','set:m2'];assert.deepEqual(open(),wanted);
