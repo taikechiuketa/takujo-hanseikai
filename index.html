@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171b21"><title>卓上反省会｜対局・成績</title><link rel="stylesheet" href="./sheet.css?v=palette-save-1"><script src="./ranking-charts.js?v=1"></script><script src="./rule-format.js?v=1"></script><script src="./template-groups.js?v=rule-format-1"></script><script src="./vendor/supabase-2.119.0.js" defer></script><script src="./cloud-sheet.js?v=resend-20261227" defer></script><link rel="stylesheet" href="./score-view.css?v=rankings-20261227"><script src="./set-analysis.js"></script><script src="./period-ranking.js?v=20261227"></script><script src="./group-recovery.js?v=release-20261117-1"></script></head><body><div id="saveToast" role="status" hidden></div><p id="cloudStatus" role="status" hidden></p><main id="sheetApp" hidden><div id="cloudControls" hidden><a id="groupCommunityLink" hidden>参加募集・通知</a> <a class="back-link" href="./account.html"><span aria-hidden="true">‹</span> マイグループ</a> <button id="cloudSave" type="button" hidden>保存を再試行</button></div><header class="brand-header"><img id="groupLogo" class="brand-logo" alt="" width="74" height="74" hidden><div><h1 id="groupTitle">卓上反省会</h1><p>対局・成績管理</p></div></header>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#171b21"><title>卓上反省会｜対局・成績</title><link rel="stylesheet" href="./sheet.css?v=palette-save-1"><script src="./ranking-charts.js?v=1"></script><script src="./rule-format.js?v=1"></script><script src="./template-groups.js?v=rule-format-1"></script><script src="./vendor/supabase-2.119.0.js" defer></script><script src="./cloud-sheet.js?v=resend-20261227" defer></script><link rel="stylesheet" href="./score-view.css?v=history-20261229"><script src="./set-analysis.js"></script><script src="./period-ranking.js?v=20261227"></script><script src="./group-recovery.js?v=release-20261117-1"></script></head><body><div id="saveToast" role="status" hidden></div><p id="cloudStatus" role="status" hidden></p><main id="sheetApp" hidden><div id="cloudControls" hidden><a id="groupCommunityLink" hidden>参加募集・通知</a> <a class="back-link" href="./account.html"><span aria-hidden="true">‹</span> マイグループ</a> <button id="cloudSave" type="button" hidden>保存を再試行</button></div><header class="brand-header"><img id="groupLogo" class="brand-logo" alt="" width="74" height="74" hidden><div><h1 id="groupTitle">卓上反省会</h1><p>対局・成績管理</p></div></header>
 <div class="app-status"><span id="accountState">読み込み中…</span><button class="secondary" id="accountLogout" hidden>この端末からログアウト</button></div><div id="workspacePages"><p id="demoSettingsNav"><a id="demoSettings" hidden>試作卓の設定</a></p>
 <section class="card" id="appearanceCard">
   <h2>対局ルール・点数表</h2>
@@ -705,6 +705,45 @@ function statsPeriodLabel(prefix='stats'){
   return period.selectedOptions[0].textContent+range;
 }
 function renderSetBreakdown(set){return TakechartSetView.render(set,{nameOf:p=>master.find(m=>m.id===p.masterId)?.name||p.name});}
+// Years, months and sets the user opened or closed. Kept while redrawing, forgotten when the filter changes.
+const historyToggled=new Map();
+let historyFilterKey='';
+function historySetKey(set){return 'set:'+(set.archiveId||(set.date||'')+'#'+(set.sequence||1))}
+function groupHistory(filtered){
+  const years=new Map();
+  for(const entry of filtered){
+    const month=/^\d{4}[/-]\d{2}/.test(entry.set.date||'')?entry.set.date.slice(0,7).replace('/','-'):'';
+    const year=month.slice(0,4);
+    if(!years.has(year))years.set(year,{year,count:0,months:new Map()});
+    const group=years.get(year);
+    group.count++;
+    if(!group.months.has(month))group.months.set(month,[]);
+    group.months.get(month).push(entry);
+  }
+  return [...years.values()];
+}
+// history → year → month → sets by day. renderCard(entry) returns one set's card.
+function renderHistory(filtered,renderCard){
+  const key=JSON.stringify([$('historyPlayer').value,$('historyRule').value]);
+  if(key!==historyFilterKey){historyToggled.clear();historyFilterKey=key;}
+  const isOpen=(id,initial)=>historyToggled.get(id)??initial;
+  // Only the newest month starts open. A short filtered result needs no folding.
+  const all=key!=='["",""]'&&filtered.length<=15;
+  const fold=(id,initial,className,title,count,body)=>`<details class="${className}" data-history-key="${id}"${isOpen(id,initial)?' open':''}><summary>${title}<span class="history-count">${count}セット</span></summary>${body}</details>`;
+  $('historyList').innerHTML=groupHistory(filtered).map(({year,count,months},yearIndex)=>
+    fold('year:'+year,all||yearIndex===0,'history-year',year?year+'年':'日付不明',count,[...months].map(([month,entries],monthIndex)=>{
+      const cards=entries.map(renderCard).join('');
+      return month?fold('month:'+month,all||(yearIndex===0&&monthIndex===0),'history-month',Number(month.slice(5))+'月',entries.length,cards):cards;
+    }).join(''))
+  ).join('')||'<p class="hint">条件に合うセットはありません。</p>';
+}
+function bindHistoryFolding(){
+  // Record only what the user presses; "toggle" would also fire for the initial state.
+  $('historyList').addEventListener('click',event=>{
+    const details=event.target.closest('summary')?.parentElement;
+    if(details?.dataset.historyKey)historyToggled.set(details.dataset.historyKey,!details.open);
+  });
+}
 function renderStats(){
   const current=editing?.current||state;
   const history=historyEntries();
@@ -748,7 +787,7 @@ function renderStats(){
       return score!=null&&score!==''&&score!=='skip';
     })));
   });
-  $('historyList').innerHTML=filtered.length?filtered.map(({set,index})=>{
+  renderHistory(filtered,({set,index})=>{
     const results=setResults(set);
     const label=index===null?(set.archiveId?'（進行中・保存済み）':'（進行中）'):'';
     const edit=readOnly||index===null||editing?'':`<button class="secondary" aria-label="このセットを編集" data-edit-history="${index}">編集</button>`;
@@ -762,8 +801,10 @@ function renderStats(){
       ? `<button type="button" class="secondary history-share" aria-label="${shared===true?'共有リンクをコピー':'共有リンクを取得'}" data-share-set="${index}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 .5l4-4a5 5 0 0 0-7-7l-2 2m2 6a5 5 0 0 0-7-.5l-4 4a5 5 0 0 0 7 7l2-2"/></svg>${shared===true?'リンクをコピー':'共有リンク'}</button>
          ${shared===false?'':`<button type="button" class="secondary" aria-label="共有リンクを無効化" data-revoke-set="${index}">無効化</button>`}`
       : '';
-    return `<details class="history-card" data-history-index="${index}"><summary>${esc(set.date||'日付不明')} - ${esc(set.sequence||1)} ${label}　${results.length}人 <span class="pill">${[...new Set(set.rounds.map(round=>roundLabel(round.mode)))].join(" ／ ")||"ルール未設定"}</span> ${shareBadge}</summary><p class="hint">ポイント倍率 ${esc(set.rate??"—")} ／ チップレート ${esc(set.chipRate??"—")} pt/枚</p>${edit||remove||sharing?`<div class="history-actions">${edit}${remove}${sharing}</div>`:''}<table class="history-table"><thead><tr><th>名前</th><th>pt</th><th>チップ</th><th>精算額</th></tr></thead><tbody>${results.map(r=>`<tr><td>${esc(r.name)}</td><td>${fmt(r.pt)}</td><td>${fmt(r.chips)}</td><td>${fmt(r.yen)}pt</td></tr>`).join('')}</tbody></table>${renderSetBreakdown(set)}</details>`;
-  }).join(''):'<p class="hint">条件に合うセットはありません。</p>';
+    const key=historySetKey(set);
+    const day=/^\d{4}\/\d{2}\/\d{2}$/.test(set.date||'')?set.date.slice(5).split('/').map(Number).join('/'):set.date||'日付不明';
+    return `<details class="history-card" data-history-index="${index}" data-history-key="${esc(key)}"${historyToggled.get(key)?' open':''}><summary>${esc(day)} - ${esc(set.sequence||1)} ${label}　${results.length}人 <span class="pill">${[...new Set(set.rounds.map(round=>roundLabel(round.mode)))].join(" ／ ")||"ルール未設定"}</span> ${shareBadge}</summary><p class="hint">ポイント倍率 ${esc(set.rate??"—")} ／ チップレート ${esc(set.chipRate??"—")} pt/枚</p>${edit||remove||sharing?`<div class="history-actions">${edit}${remove}${sharing}</div>`:''}<table class="history-table"><thead><tr><th>名前</th><th>pt</th><th>チップ</th><th>精算額</th></tr></thead><tbody>${results.map(r=>`<tr><td>${esc(r.name)}</td><td>${fmt(r.pt)}</td><td>${fmt(r.chips)}</td><td>${fmt(r.yen)}pt</td></tr>`).join('')}</tbody></table>${renderSetBreakdown(set)}</details>`;
+  });
   $('historyPlayer').onchange=$('historyRule').onchange=renderStats;
   $('historyList').onclick=async e=>{
     const share=e.target.closest('[data-share-set],[data-revoke-set]');
@@ -782,11 +823,7 @@ function renderStats(){
         }
       }catch(error){showSaveToast(error.message);}
       finally{
-        const openSets=[...$('historyList').querySelectorAll('details[open]')].map(details=>details.dataset.historyIndex);
         renderStats();
-        for(const details of $('historyList').querySelectorAll('details')){
-          details.open=openSets.includes(details.dataset.historyIndex);
-        }
         share.disabled=false;
       }
       return;
@@ -883,6 +920,7 @@ function selectStatsView(view){
 }
 const periodRanking=createPeriodRanking({$,esc,fmt,setResults,aggregateStats,calculateRatings,roundRule,roundSize,renderStats,openPlayerStats});
 for(const kind of ['monthly','yearly'])periodRanking.bind(kind);
+bindHistoryFolding();
 $('showTotals').onclick=()=>selectStatsView('totals');
 $('showRating').onclick=()=>selectStatsView('rating');
 $('showMonthly').onclick=()=>selectStatsView('monthly');
